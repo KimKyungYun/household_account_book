@@ -1,6 +1,7 @@
 'use client';
 
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import dayjs from 'dayjs';
 import { useState } from 'react';
 import Amount from '@/components/common/Amount';
 import Button from '@/components/common/Button';
@@ -11,15 +12,17 @@ import CustomEcharts from '@/components/common/CustomEcharts';
 import { fadingBar, quietCategoryAxis, quietValueAxis, useBaseOption } from '@/components/common/CustomEcharts/useBaseOption';
 import EmptyState from '@/components/common/EmptyState';
 import Icon from '@/components/common/Icon';
-import Input from '@/components/common/Input';
 import SegmentedControl from '@/components/common/SegmentedControl';
+import Select from '@/components/common/Select';
 import { SkeletonChart, SkeletonRows } from '@/components/common/Skeleton';
 import Table from '@/components/common/Table';
 import { useExcelDownload } from '@/hooks/useExcelDownload';
 import { useHouseholdRule } from '@/hooks/useHouseholdRule';
+import { usePeriod } from '@/hooks/usePeriod';
 import { QUERY_KEY } from '@/interface/key/queryKey';
 import { getCategoryShares, getMemberStats, getMonthlyTrend } from '@/service/stats';
-import { currentYearMonth, formatYearMonthLabel, monthRange, shiftYearMonth } from '@/utils/ts/formatDate';
+import { shiftYearMonth } from '@/utils/ts/formatDate';
+import { DEFAULT_START_DAY } from '@/utils/ts/period';
 import type { Column } from '@/components/common/Table';
 import type { CategoryShareDto, MemberStatDto } from '@/service/stats/type';
 import styles from './ReportPanel.module.scss';
@@ -36,29 +39,38 @@ const LEVEL_OPTIONS = [
   { value: '2', label: '세부 분류' },
 ] as const;
 
-/** 해당 월의 마지막 날. 엑셀 기간 파라미터가 반개구간이 아니라 닫힌 구간이라 필요하다. */
-function lastDayOf(yearMonth: string): string {
-  const { toExclusive } = monthRange(yearMonth);
-
-  return new Date(new Date(`${toExclusive}T00:00:00.000Z`).getTime() - 86_400_000).toISOString().slice(0, 10);
-}
+/** 분류별·사람별 표에서 선택할 수 있는 지난 기간 수. */
+const PICKABLE_PERIODS = 24;
 
 export default function ReportPanel() {
   const [months, setMonths] = useState(6);
   const [level, setLevel] = useState(1);
-  const [yearMonth, setYearMonth] = useState(currentYearMonth());
+  const period = usePeriod();
+  // 기간을 선택하기 전에는 이번 기간을 따른다. 월급일을 불러오기 전에 정해 두면 달력 월로 굳는다.
+  const [pickedKey, setPickedKey] = useState<string | null>(null);
+  const yearMonth = pickedKey ?? period.currentKey;
   const excel = useExcelDownload();
   const { hasOthers } = useHouseholdRule();
 
-  const to = currentYearMonth();
+  const to = period.currentKey;
   const from = shiftYearMonth(to, -(months - 1));
   const { colors, base } = useBaseOption();
+  const periodOptions = Array.from({ length: PICKABLE_PERIODS }, (_, index) => {
+    const key = shiftYearMonth(to, -index);
+
+    return { value: key, label: period.labelOf(key) };
+  });
+  // 달력 월이면 '2026년 6월 ~ 2026년 12월', 월급일 기준이면 실제 날짜 범위로 적는다.
+  const exportLabel = period.startDay === DEFAULT_START_DAY
+    ? `${period.labelOf(from)} ~ ${period.labelOf(to)}`
+    : `${dayjs(period.rangeOf(from).from).format('YYYY.M.D')} ~ ${dayjs(period.endOf(to)).format('YYYY.M.D')}`;
 
   const trend = useQuery({
     queryKey: QUERY_KEY.STATS.MONTHLY({ from, to }),
     queryFn: () => getMonthlyTrend({ from, to }),
     // 기간을 바꾸는 동안 앞 결과를 남겨 둔다 — 차트가 빈 상자로 깜빡이지 않는다.
     placeholderData: keepPreviousData,
+    enabled: period.isReady,
   });
 
   const categoryParams = { yearMonth, level, limit: 30 };
@@ -66,19 +78,25 @@ export default function ReportPanel() {
     queryKey: QUERY_KEY.STATS.CATEGORIES(categoryParams),
     queryFn: () => getCategoryShares(categoryParams),
     placeholderData: keepPreviousData,
+    enabled: period.isReady,
   });
 
   const memberStats = useQuery({
     queryKey: QUERY_KEY.STATS.MEMBERS(yearMonth),
     queryFn: () => getMemberStats(yearMonth),
     placeholderData: keepPreviousData,
+    enabled: period.isReady,
   });
 
   const points = trend.data ?? [];
 
   const trendOption: EChartsOption = {
     ...base,
-    xAxis: quietCategoryAxis(colors, points.map((point) => point.yearMonth.replace('-', '.')), months > 12 ? 45 : 0),
+    xAxis: quietCategoryAxis(
+      colors,
+      points.map((point) => (period.startDay === DEFAULT_START_DAY ? point.yearMonth.replace('-', '.') : period.shortLabelOf(point.yearMonth))),
+      months > 12 ? 45 : 0,
+    ),
     yAxis: quietValueAxis(colors),
     series: [
       {
@@ -256,14 +274,14 @@ export default function ReportPanel() {
       <Card
         title="분류별 지출"
         icon="🍩"
-        description="고른 달에 어디에 썼는지, 지난달보다 얼마나 달라졌는지 보여 드려요"
+        description="선택한 기간에 어디에 썼는지, 지난 기간보다 얼마나 달라졌는지 보여 드려요"
         action={
           <div className={styles.reportpanel__inline}>
-            <Input
-              type="month"
+            <Select
+              options={periodOptions}
               value={yearMonth}
-              aria-label="기준 월"
-              onChange={(event) => event.target.value && setYearMonth(event.target.value)}
+              aria-label="기준 기간"
+              onChange={(event) => setPickedKey(event.target.value)}
             />
             <SegmentedControl
               name="report-level"
@@ -284,11 +302,11 @@ export default function ReportPanel() {
         ) : (
           <Reveal>
             <Table
-              caption={`${formatYearMonthLabel(yearMonth)} 카테고리별 지출`}
+              caption={`${period.labelOf(yearMonth)} 카테고리별 지출`}
               columns={categoryColumns}
               rows={categories.data ?? []}
               getRowKey={(row) => row.categoryId}
-              emptyContent="이 달은 쓴 돈이 없어요."
+              emptyContent="이 기간은 쓴 돈이 없어요."
             />
           </Reveal>
         )}
@@ -309,7 +327,7 @@ export default function ReportPanel() {
           ) : (
             <Reveal>
               <Table
-                caption={`${formatYearMonthLabel(yearMonth)} 구성원별 수입·지출`}
+                caption={`${period.labelOf(yearMonth)} 구성원별 수입·지출`}
                 columns={memberColumns}
                 rows={memberStats.data ?? []}
                 getRowKey={(row) => row.memberId}
@@ -337,12 +355,12 @@ export default function ReportPanel() {
             isLoading={excel.isPending}
             onClick={() =>
               excel.mutate({
-                from: monthRange(from).from,
-                to: lastDayOf(to),
+                from: period.rangeOf(from).from,
+                to: period.endOf(to),
                 sheets: ['summary', 'detail', 'pivot'],
               })}
           >
-            {`${formatYearMonthLabel(from)} ~ ${formatYearMonthLabel(to)} 내려받기`}
+            {`${exportLabel} 내려받기`}
           </Button>
         </div>
       </Card>

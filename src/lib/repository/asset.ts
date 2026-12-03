@@ -1,7 +1,9 @@
 import { prisma } from '@/lib/prisma';
 import type { TxClient } from '@/lib/prisma';
 import { badRequest, conflict, notFound } from '@/lib/api/httpError';
-import { currentYearMonth, monthRange, shiftYearMonth } from '@/utils/ts/formatDate';
+import { getStartDay } from '@/lib/repository/period';
+import { currentYearMonth } from '@/utils/ts/formatDate';
+import { currentPeriodKey, periodKeyOf, periodKeysBetween, periodRange } from '@/utils/ts/period';
 import type { AutoDepositInput, CreateAssetInput, UpdateAssetInput } from '@/service/asset/schema';
 import type { AssetDto, AssetSummaryDto, AssetTrendPointDto } from '@/service/asset/type';
 
@@ -80,7 +82,7 @@ async function autoDepositsByAsset(householdId: string) {
  * 이름을 먼저 찾고, 사용자가 지웠다면 아무 이체 소분류나 쓴다. 그것마저 없으면
  * 규칙을 만들 수 없다고 알린다 — 말없이 건너뛰면 '켰는데 안 쌓이는' 상태가 된다.
  */
-async function defaultTransferCategoryId(householdId: string): Promise<string> {
+export async function defaultTransferCategoryId(householdId: string): Promise<string> {
   const preferred = await prisma.category.findFirst({
     where: { householdId, kind: 'TRANSFER', isActive: true, name: '예적금' },
     select: { id: true },
@@ -104,8 +106,9 @@ export async function listAssets(
   householdId: string,
   options: { includeInactive?: boolean } = {},
 ): Promise<AssetSummaryDto> {
-  // 이번 달에 새로 들어간 금액도 앞의 조회와 무관하므로 같이 보낸다.
-  const { from, toExclusive } = monthRange(currentYearMonth());
+  // 이번 기간에 새로 들어간 금액도 앞의 조회와 무관하므로 같이 보낸다.
+  const startDay = await getStartDay(householdId);
+  const { from, toExclusive } = periodRange(currentPeriodKey(startDay), startDay);
   const [rows, added, autoDeposits, thisMonth] = await Promise.all([
     prisma.asset.findMany({
       where: { householdId, ...(options.includeInactive ? {} : { isActive: true }) },
@@ -145,35 +148,33 @@ export async function listAssets(
 }
 
 /**
- * 월별 누적 추이.
+ * 기간별 누적 추이.
  *
- * 각 달의 잔액은 '시작 잔액 합 + 그 달 말까지 들어간 금액'이다. 달마다 따로 세면
- * 기간 길이만큼 쿼리가 나가므로, 기간 전체를 한 번에 받아 달별로 접는다.
+ * 각 기간의 잔액은 '시작 잔액 합 + 그 기간 끝까지 들어간 금액'이다. 기간마다 따로 세면
+ * 기간 수만큼 쿼리가 나가므로, 전체를 한 번에 받아 기간별로 나눈다.
  */
 export async function getAssetTrend(
   householdId: string,
   from: string,
   to: string,
 ): Promise<AssetTrendPointDto[]> {
-  const months: string[] = [];
-  let cursor = from;
-  while (cursor <= to) {
-    months.push(cursor);
-    cursor = shiftYearMonth(cursor, 1);
-  }
+  const startDay = await getStartDay(householdId);
+  const months = periodKeysBetween(from, to);
+  const start = periodRange(from, startDay).from;
+  const end = periodRange(to, startDay).toExclusive;
 
   const [opening, before, rows] = await Promise.all([
     prisma.asset.aggregate({ where: { householdId }, _sum: { openingBalance: true } }),
     // 기간이 시작되기 전까지 이미 쌓인 금액.
     prisma.transaction.aggregate({
-      where: { householdId, assetId: { not: null }, date: { lt: new Date(monthRange(from).from) } },
+      where: { householdId, assetId: { not: null }, date: { lt: new Date(start) } },
       _sum: { amount: true },
     }),
     prisma.transaction.findMany({
       where: {
         householdId,
         assetId: { not: null },
-        date: { gte: new Date(monthRange(from).from), lt: new Date(monthRange(to).toExclusive) },
+        date: { gte: new Date(start), lt: new Date(end) },
       },
       select: { date: true, amount: true },
     }),
@@ -181,7 +182,7 @@ export async function getAssetTrend(
 
   const addedByMonth = new Map<string, number>();
   for (const row of rows) {
-    const key = row.date.toISOString().slice(0, 7);
+    const key = periodKeyOf(row.date.toISOString().slice(0, 10), startDay);
     addedByMonth.set(key, (addedByMonth.get(key) ?? 0) + row.amount);
   }
 
@@ -361,7 +362,7 @@ export async function updateAsset(householdId: string, memberId: string, id: str
  *
  *  - **자동으로 넣던 반복 규칙도 함께 지운다.** 남겨 두면 자산 연결만 끊긴 채 켜져 있어서
  *    어디에도 쌓이지 않는 이체가 매달 계속 적힌다.
- *  - 그 규칙이 **이번 달에** 만든 거래(예정 포함)도 지운다. 자산을 지운 달에 넣은 적 없는 돈이
+ *  - 그 규칙이 **이번 기간에** 만든 거래(예정 포함)도 지운다. 자산을 지운 기간에 넣은 적 없는 돈이
  *    거래 목록·달력에 남지 않게 한다.
  *  - 지난 달까지의 거래와 직접 적은 거래는 남긴다. 실제로 통장에서 나간 기록이라 함께 지우면
  *    지난 달 합계가 통째로 바뀐다. 거래의 `assetId` 만 SetNull 로 끊긴다.
@@ -374,10 +375,11 @@ export async function deleteAsset(householdId: string, id: string) {
   if (!current) throw notFound('자산을 찾을 수 없어요.');
 
   const ruleIds = current.recurringRules.map((rule) => rule.id);
-  const { from, toExclusive } = monthRange(currentYearMonth());
+  const startDay = await getStartDay(householdId);
+  const { from, toExclusive } = periodRange(currentPeriodKey(startDay), startDay);
 
   return prisma.$transaction(async (tx) => {
-    // 규칙을 먼저 지우면 거래의 recurringRuleId 가 끊겨 이번 달 회차를 골라낼 수 없다.
+    // 규칙을 먼저 지우면 거래의 recurringRuleId 가 끊겨 이번 기간 회차를 골라낼 수 없다.
     const removed = await tx.transaction.deleteMany({
       where: {
         householdId,

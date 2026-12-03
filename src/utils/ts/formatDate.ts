@@ -1,4 +1,8 @@
 import dayjs from 'dayjs';
+import 'dayjs/locale/ko';
+
+// 요일(ddd)을 '수'처럼 한국어로 적는다. 지정하지 않으면 'Wed'로 나온다.
+dayjs.locale('ko');
 
 /** 앱 안에서 날짜는 항상 'YYYY-MM-DD' 문자열로 다룬다. Date 객체를 돌려 쓰지 않는다. */
 export type DateString = string;
@@ -21,25 +25,12 @@ export function formatDateLabel(date: DateString): string {
   return dayjs(date).format('M월 D일 (ddd)');
 }
 
-export function formatYearMonthLabel(yearMonth: string): string {
-  const [year, month] = yearMonth.split('-');
-
-  return `${year}년 ${Number(month)}월`;
-}
-
-/** 해당 월의 [첫날, 다음달 첫날) 반개구간. 기간 필터는 항상 이 형태로 넘긴다. */
 /**
- * 그 달의 마지막 날짜. `monthRange` 의 `toExclusive`(다음 달 1일)와 달리 포함 경계다.
- * 반복 거래를 그 달 끝까지 미리 만들 때 상한으로 쓴다.
+ * 그 달의 마지막 날짜 (포함 경계).
+ * 반복 거래를 그 달 끝까지 미리 만들 때 상한으로 쓴다. 기간 범위는 utils/ts/period.ts 를 쓴다.
  */
 export function monthEnd(yearMonth: string): DateString {
   return dayjs(`${yearMonth}-01`).endOf('month').format('YYYY-MM-DD');
-}
-
-export function monthRange(yearMonth: string): { from: DateString; toExclusive: DateString } {
-  const start = dayjs(`${yearMonth}-01`);
-
-  return { from: start.format('YYYY-MM-DD'), toExclusive: start.add(1, 'month').format('YYYY-MM-DD') };
 }
 
 export function shiftYearMonth(yearMonth: string, months: number): string {

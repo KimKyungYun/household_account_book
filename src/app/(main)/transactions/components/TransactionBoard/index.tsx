@@ -20,7 +20,8 @@ import { useExcelDownload } from '@/hooks/useExcelDownload';
 import { QUERY_KEY } from '@/interface/key/queryKey';
 import { getTransactions } from '@/service/transaction';
 import { cn } from '@/utils/ts/cn';
-import { monthRange, shiftYearMonth } from '@/utils/ts/formatDate';
+import { usePeriod } from '@/hooks/usePeriod';
+import { shiftYearMonth } from '@/utils/ts/formatDate';
 import { useHouseholdRule } from '@/hooks/useHouseholdRule';
 import { useMe } from '@/hooks/useMe';
 import { PATH, TRANSACTIONS_QUERY } from '@/routes/paths';
@@ -79,7 +80,7 @@ function initialFilterOf(search: URLSearchParams) {
 }
 
 interface TransactionBoardProps {
-  /** 반복 거래 탭과 함께 쓰는 달. 탭을 오가도 보던 달이 남는다. */
+  /** 반복 거래 탭과 함께 쓰는 기간 키. 탭을 오가도 보던 기간이 남는다. */
   yearMonth: string;
   onMonthChange: (yearMonth: string) => void;
 }
@@ -103,6 +104,7 @@ export default function TransactionBoard({ yearMonth, onMonthChange }: Transacti
   const me = useMe();
   const { hasOthers } = useHouseholdRule();
   const excel = useExcelDownload();
+  const period = usePeriod();
 
   const params = {
     yearMonth,
@@ -171,13 +173,13 @@ export default function TransactionBoard({ yearMonth, onMonthChange }: Transacti
     <>
       <Card
         tone="feature"
-        title="이번 달 합계"
+        title="기간 합계"
         icon="🧮"
         description="아래 조건에 맞는 거래를 모두 더한 금액이에요"
       >
         <div className={styles.transactionboard__filters}>
           <MonthNavigator
-            yearMonth={yearMonth}
+            label={period.labelOf(yearMonth)}
             onShift={changeMonth}
           />
 
@@ -259,7 +261,7 @@ export default function TransactionBoard({ yearMonth, onMonthChange }: Transacti
           stats={[
             { label: '수입', value: data?.summary.incomeTotal ?? 0, tone: 'income' },
             { label: '지출', value: data?.summary.expenseTotal ?? 0, tone: 'expense' },
-            { label: '남은 돈', value: data?.summary.net ?? 0 },
+            { label: '수입 − 지출', value: data?.summary.net ?? 0 },
           ]}
           count={data?.summary.count ?? 0}
           isPending={isPending}
@@ -283,12 +285,12 @@ export default function TransactionBoard({ yearMonth, onMonthChange }: Transacti
               />}
               isLoading={excel.isPending}
               onClick={() => {
-                // 내려받는 기간은 지금 보고 있는 달이다.
-                const { from, toExclusive } = monthRange(yearMonth);
-                const to = new Date(new Date(`${toExclusive}T00:00:00.000Z`).getTime() - 86_400_000)
-                  .toISOString()
-                  .slice(0, 10);
-                excel.mutate({ from, to, sheets: ['summary', 'detail', 'pivot'] });
+                // 내려받는 기간은 지금 보고 있는 기간이다.
+                excel.mutate({
+                  from: period.rangeOf(yearMonth).from,
+                  to: period.endOf(yearMonth),
+                  sheets: ['summary', 'detail', 'pivot'],
+                });
               }}
             >
               엑셀
@@ -310,7 +312,7 @@ export default function TransactionBoard({ yearMonth, onMonthChange }: Transacti
           <SkeletonRows count={6} />
         ) : (data?.items.length ?? 0) === 0 ? (
           <EmptyState
-            title="이번 달 거래가 없어요"
+            title="이 기간 거래가 없어요"
             description="거래를 적으면 대시보드에도 바로 반영돼요."
             action={
               <Button

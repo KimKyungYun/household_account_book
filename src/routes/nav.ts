@@ -41,6 +41,7 @@ const TITLE_BY_PATH: Record<string, string> = {
   [PATH.ASSETS]: '자산',
   [PATH.RECURRINGS]: '반복 거래',
   [PATH.REPORTS]: '리포트',
+  [PATH.CLOSING]: '남은 돈 정리',
   [PATH.CATEGORIES]: '분류',
   [PATH.SETTINGS]: '설정',
 };

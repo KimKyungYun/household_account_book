@@ -126,7 +126,7 @@ export default function TransactionEditModal({ transaction, onClose }: Transacti
         onClose={() => setDeleteTarget(null)}
         onConfirm={() => deleteTarget && removal.mutate(deleteTarget.id)}
         title="거래 삭제"
-        description="되돌릴 수 없어요. 이번 달 합계도 함께 바뀌어요."
+        description="되돌릴 수 없어요. 기간 합계도 함께 바뀌어요."
         confirmLabel="삭제"
         isDestructive
         isLoading={removal.isPending}

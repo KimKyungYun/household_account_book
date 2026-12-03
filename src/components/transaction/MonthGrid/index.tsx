@@ -1,15 +1,16 @@
 'use client';
 
+import dayjs from 'dayjs';
 import Amount from '@/components/common/Amount';
-import { monthEnd } from '@/utils/ts/formatDate';
 import type { DailyTotalDto } from '@/service/stats/type';
+import type { PeriodRange } from '@/utils/ts/period';
 import styles from './MonthGrid.module.scss';
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 
 interface MonthGridProps {
-  /** 'YYYY-MM' */
-  yearMonth: string;
+  /** 표시할 기간. 월급일 기준이면 두 달에 걸친다. */
+  range: PeriodRange;
   /** 날짜 → 그날 요약. 없는 날은 빈 칸으로 그린다. */
   totals: Map<string, DailyTotalDto>;
   /** 'YYYY-MM-DD' — 오늘 표시용. */
@@ -25,28 +26,37 @@ interface MonthGridProps {
 }
 
 /**
- * 한 달을 주 단위로 자른 칸 목록.
+ * 기간을 주 단위로 자른 칸 목록.
  *
  * 앞뒤로 빈 칸을 채워 항상 일요일에 시작하고 토요일에 끝나게 한다. 빈 칸이 없으면
- * 1일이 수요일인 달에서 요일 줄과 날짜가 어긋난다.
+ * 첫날이 수요일인 기간에서 요일 줄과 날짜가 어긋난다.
  */
-function buildCells(yearMonth: string): (string | null)[] {
-  const first = new Date(`${yearMonth}-01T00:00:00.000Z`);
-  const lead = first.getUTCDay();
-  const lastDay = Number(monthEnd(yearMonth).slice(8));
+function buildCells({ from, toExclusive }: PeriodRange): (string | null)[] {
+  const lead = dayjs(from).day();
 
   const cells: (string | null)[] = Array.from({ length: lead }, () => null);
-  for (let day = 1; day <= lastDay; day += 1) {
-    cells.push(`${yearMonth}-${String(day).padStart(2, '0')}`);
+  for (let cursor = dayjs(from); cursor.isBefore(dayjs(toExclusive)); cursor = cursor.add(1, 'day')) {
+    cells.push(cursor.format('YYYY-MM-DD'));
   }
   while (cells.length % 7 !== 0) cells.push(null);
 
   return cells;
 }
 
+/**
+ * 칸에 적을 날짜. 기간이 두 달에 걸치면 달이 바뀌는 칸과 첫 칸에 월을 함께 적는다.
+ * 달력 월(1일 시작)이면 첫 칸도 1일이라 숫자만 적는다.
+ */
+function dayLabelOf(date: string, from: string): string {
+  const day = Number(date.slice(8));
+  const isMonthEdge = date === from ? day !== 1 : day === 1;
+
+  return isMonthEdge ? `${Number(date.slice(5, 7))}/${day}` : String(day);
+}
+
 /** 달력 격자. 달력 화면과 대시보드가 같은 그림을 쓴다. */
-export function MonthGrid({ yearMonth, totals, today, selected, onSelect, variant = 'full' }: MonthGridProps) {
-  const cells = buildCells(yearMonth);
+export function MonthGrid({ range, totals, today, selected, onSelect, variant = 'full' }: MonthGridProps) {
+  const cells = buildCells(range);
 
   return (
     <div
@@ -88,7 +98,7 @@ export function MonthGrid({ yearMonth, totals, today, selected, onSelect, varian
             aria-pressed={selected ? date === selected : undefined}
             onClick={() => onSelect(date)}
           >
-            <span className={styles.monthgrid__daynum}>{Number(date.slice(8))}</span>
+            <span className={styles.monthgrid__daynum}>{dayLabelOf(date, range.from)}</span>
             {row && row.income > 0 && (
               <Amount
                 value={row.income}

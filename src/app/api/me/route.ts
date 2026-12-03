@@ -20,7 +20,7 @@ export const GET = withPreOnboardingHandler({}, async (ctx) => {
         relation: true,
         displayName: true,
         colorHex: true,
-        household: { select: { id: true, name: true, kind: true, currency: true, inviteCode: true } },
+        household: { select: { id: true, name: true, kind: true, currency: true, inviteCode: true, fiscalStartDay: true } },
       },
     })
     : null;

@@ -16,10 +16,11 @@ import Icon from '@/components/common/Icon';
 import ProgressBar from '@/components/common/ProgressBar';
 import Skeleton, { SkeletonRows } from '@/components/common/Skeleton';
 import { isApiError } from '@/interface/errorType';
+import { usePeriod } from '@/hooks/usePeriod';
 import { QUERY_KEY } from '@/interface/key/queryKey';
 import { quietCategoryAxis, quietValueAxis, useBaseOption } from '@/components/common/CustomEcharts/useBaseOption';
 import { deleteAsset, getAssets, getAssetTrend } from '@/service/asset';
-import { currentYearMonth, formatYearMonthLabel, shiftYearMonth } from '@/utils/ts/formatDate';
+import { shiftYearMonth } from '@/utils/ts/formatDate';
 import type { AssetDto } from '@/service/asset/type';
 import AssetFormModal from '../AssetFormModal';
 import styles from './AssetBoard.module.scss';
@@ -47,12 +48,14 @@ export default function AssetBoard() {
     queryFn: getAssets,
   });
 
-  const to = currentYearMonth();
+  const period = usePeriod();
+  const to = period.currentKey;
   const from = shiftYearMonth(to, -TREND_MONTHS);
   const trendParams = { from, to };
   const trend = useQuery({
     queryKey: QUERY_KEY.ASSET.TREND(trendParams),
     queryFn: () => getAssetTrend(trendParams),
+    enabled: period.isReady,
   });
 
   const total = data?.totalBalance ?? 0;
@@ -61,7 +64,7 @@ export default function AssetBoard() {
     mutationFn: (id: string) => deleteAsset(id),
     onSuccess: ({ removedTransactionCount, keptTransactionCount }) => {
       const notes = [
-        removedTransactionCount > 0 ? `이번 달에 자동으로 넣은 ${removedTransactionCount}건도 함께 지웠어요.` : '',
+        removedTransactionCount > 0 ? `이번 기간에 자동으로 넣은 ${removedTransactionCount}건도 함께 지웠어요.` : '',
         keptTransactionCount > 0 ? `이미 넣은 ${keptTransactionCount}건은 거래에 그대로 남아 있어요.` : '',
       ].filter(Boolean);
       toast.success(['지웠어요.', ...notes].join(' '));
@@ -81,7 +84,7 @@ export default function AssetBoard() {
   const points = trend.data ?? [];
   const trendOption: EChartsOption = {
     ...base,
-    xAxis: quietCategoryAxis(colors, points.map((point) => `${Number(point.yearMonth.slice(5))}월`)),
+    xAxis: quietCategoryAxis(colors, points.map((point) => period.shortLabelOf(point.yearMonth))),
     yAxis: quietValueAxis(colors),
     series: [
       {
@@ -169,7 +172,7 @@ export default function AssetBoard() {
           </p>
           {(data?.addedThisMonth ?? 0) > 0 && (
             <p className={styles.assetboard__month}>
-              {formatYearMonthLabel(to)}에 <Amount
+              {period.labelOf(to)}에 <Amount
                 value={data?.addedThisMonth ?? 0}
                 tone="income"
                 size="small"

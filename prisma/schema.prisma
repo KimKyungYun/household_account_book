@@ -130,7 +130,8 @@ model Household {
   timezone String @default("Asia/Seoul")
   /// 함께 쓸 사람을 초대할 때 쓰는 코드. 재발급 가능.
   inviteCode String @unique @default(cuid())
-  /// 급여일 기준 회계월. v1 은 1(달력월) 고정이고 필드만 예약한다.
+  /// 월급일(1~31). 이 날부터 다음 월급일 전날까지를 한 기간으로 집계한다. 1 이면 달력 월.
+  /// 29~31 은 짧은 달에서 말일로 맞춘다 (utils/ts/period.ts).
   fiscalStartDay Int @default(1)
   /// 반복 거래 lazy 백필을 하루 1회로 스로틀하기 위한 표시.
   lastRecurringRunOn DateTime? @db.Date
@@ -143,6 +144,7 @@ model Household {
   recurringRules RecurringRule[]
   assets         Asset[]
   loans          Loan[]
+  periodClosings PeriodClosing[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -328,6 +330,7 @@ model Transaction {
   occurrence    RecurringOccurrence?
   loanInterestOf  LoanPayment?     @relation("LoanInterestTx")
   loanPrincipalOf LoanPayment?     @relation("LoanPrincipalTx")
+  periodClosing   PeriodClosing?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -452,8 +455,38 @@ model RecurringOccurrence {
 }
 
 // ─────────────────────────────────────────────────────────────────
-// 월 정산 확정
+// 기간 마감 (남은 돈 정리)
 // ─────────────────────────────────────────────────────────────────
+
+enum PeriodClosingStatus {
+  /// 남은 돈을 자산에 넣었다. 넣은 돈은 '옮긴 돈' 거래로 남는다.
+  SAVED
+  /// 자산에 넣지 않고 넘겼다.
+  SKIPPED
+}
+
+/// 월급일 기준 기간 하나를 마감한 기록. 가구·기간마다 한 줄이다.
+/// 마감 알림을 다시 띄울지와 정리 화면의 결과 표시를 이 기록으로 정한다.
+model PeriodClosing {
+  id            String              @id @default(cuid())
+  householdId   String
+  /// 기간 키 'YYYY-MM' — 기간이 시작하는 달 (utils/ts/period.ts)
+  periodKey     String              @db.Char(7)
+  status        PeriodClosingStatus
+  /// 정리할 때 화면에 보인 남은 돈. 나중에 거래가 바뀌어도 그때 금액을 남긴다.
+  leftAmount    Int
+  /// 자산에 넣은 '옮긴 돈' 거래. SKIPPED 면 null.
+  /// 사용자가 이 거래를 지우면 마감 기록도 함께 지워져 다시 정리할 수 있다.
+  transactionId String?             @unique
+  memberId      String
+
+  household   Household    @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  transaction Transaction? @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@unique([householdId, periodKey])
+}
 
 
 // ─────────────────────────────────────────────────────────────────

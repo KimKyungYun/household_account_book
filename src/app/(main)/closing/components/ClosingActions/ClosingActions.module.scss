@@ -1,0 +1,47 @@
+@use "styles/tokens/spacing" as s;
+@use "styles/tokens/typography" as t;
+@use "styles/utils/media" as media;
+
+.closingactions {
+  &__form {
+    display: flex;
+    flex-direction: column;
+    gap: s.$gap-4;
+
+    @include media.tablet-up {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+      align-items: end;
+    }
+  }
+
+  &__empty {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: s.$gap-4;
+  }
+
+  &__text {
+    color: var(--text-secondary);
+
+    @include t.body-small;
+  }
+
+  // 빠진 지출 추가와 넘기기는 보조 선택지라 나란히 둔다. 폰에서는 위아래로.
+  &__pair {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: s.$gap-5;
+
+    @include media.tablet-up {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  &__modalactions {
+    display: flex;
+    justify-content: flex-end;
+    gap: s.$gap-3;
+  }
+}

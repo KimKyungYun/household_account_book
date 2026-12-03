@@ -18,7 +18,7 @@ interface SummaryStatsProps {
   isStale: boolean;
 }
 
-/** 금액 몇 칸과 건수. 거래 내역 탭은 수입·지출·남은 돈을, 반복 거래 탭은 들어온·나간·옮긴 돈을 쓴다. */
+/** 금액 몇 칸과 건수. 거래 내역 탭은 수입·지출·수입 − 지출을, 반복 거래 탭은 들어온·나간·옮긴 돈을 쓴다. */
 export default function SummaryStats({ stats, count, isPending, isStale }: SummaryStatsProps) {
   return (
     <dl

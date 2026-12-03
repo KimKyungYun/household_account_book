@@ -1,7 +1,8 @@
 import { prisma } from '@/lib/prisma';
 import { backfillLoans } from '@/lib/repository/loan';
 import { backfillRecurring } from '@/lib/repository/recurring';
-import { currentYearMonth, monthEnd, todayInSeoul } from '@/utils/ts/formatDate';
+import { autoEntryUntil } from '@/lib/repository/period';
+import { todayInSeoul } from '@/utils/ts/formatDate';
 import type { LoanBackfillResult } from '@/lib/repository/loan';
 import type { BackfillResult } from '@/lib/repository/recurring';
 
@@ -39,11 +40,11 @@ export async function ensureAutoEntriesUpToDate(ctx: {
   const today = todayInSeoul();
   const household = await prisma.household.findUnique({
     where: { id: ctx.householdId },
-    select: { lastRecurringRunOn: true },
+    select: { lastRecurringRunOn: true, fiscalStartDay: true },
   });
   if (household?.lastRecurringRunOn && toDateString(household.lastRecurringRunOn) >= today) return null;
 
-  const until = monthEnd(currentYearMonth());
+  const until = autoEntryUntil(household?.fiscalStartDay ?? 1);
   // 직렬로 돈다. 둘 다 Transaction 에 쓰기 때문에, 병렬로 돌리면 같은 커넥션 풀에서
   // 긴 트랜잭션 두 벌이 겹쳐 Supabase 의 pooler 에서 대기가 생긴다.
   const recurring = await backfillRecurring(ctx, until);

@@ -45,6 +45,11 @@ export const QUERY_KEY = {
     LIST: () => [...QUERY_KEY.RECURRING.ALL, 'list'] as const,
     PREVIEW: (id: string, months: number) => [...QUERY_KEY.RECURRING.ALL, 'preview', id, months] as const,
   },
+  CLOSING: {
+    ALL: ['closing'] as const,
+    DETAIL: (periodKey: string) => [...QUERY_KEY.CLOSING.ALL, 'detail', periodKey] as const,
+    REMINDER: () => [...QUERY_KEY.CLOSING.ALL, 'reminder'] as const,
+  },
   STATS: {
     ALL: ['stats'] as const,
     OVERVIEW: (yearMonth: string) => [...QUERY_KEY.STATS.ALL, 'overview', yearMonth] as const,

@@ -1,0 +1,21 @@
+@use "styles/tokens/spacing" as s;
+@use "styles/tokens/typography" as t;
+
+.closingreminder {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+
+  &__label {
+    color: var(--text-tertiary);
+
+    @include t.label-small;
+  }
+
+  &__actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: s.$gap-3;
+  }
+}

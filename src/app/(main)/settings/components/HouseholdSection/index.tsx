@@ -7,16 +7,25 @@ import Button from '@/components/common/Button';
 import Card from '@/components/common/Card';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import SegmentedControl from '@/components/common/SegmentedControl';
+import Select from '@/components/common/Select';
 import { SkeletonRows } from '@/components/common/Skeleton';
 import { useMe } from '@/hooks/useMe';
 import { isApiError } from '@/interface/errorType';
 import { QUERY_KEY } from '@/interface/key/queryKey';
 import { rotateInviteCode, updateHousehold } from '@/service/household';
 import { HOUSEHOLD_KIND_RULES, HOUSEHOLD_KINDS } from '@/service/household/kind';
+import { DEFAULT_START_DAY, MAX_START_DAY, MIN_START_DAY } from '@/utils/ts/period';
 import type { HouseholdKind } from '@/generated/prisma/enums';
 import styles from './HouseholdSection.module.scss';
 
 const KIND_OPTIONS = HOUSEHOLD_KINDS.map((kind) => ({ value: kind, label: HOUSEHOLD_KIND_RULES[kind].label }));
+
+const START_DAY_OPTIONS = Array.from({ length: MAX_START_DAY - MIN_START_DAY + 1 }, (_, index) => {
+  const day = MIN_START_DAY + index;
+  const suffix = day === DEFAULT_START_DAY ? ' (달력 월)' : day >= 29 ? ' (짧은 달은 말일)' : '';
+
+  return { value: String(day), label: `${day}일${suffix}` };
+});
 
 export default function HouseholdSection() {
   const me = useMe();
@@ -43,6 +52,18 @@ export default function HouseholdSection() {
     onError: (error) => toast.error(isApiError(error) ? error.message : '바꾸지 못했어요.'),
   });
 
+  // 월급일을 바꾸면 모든 기간 합계가 달라진다. 화면마다 골라 무효화하지 않고 전부 다시 불러온다.
+  const startDayChange = useMutation({
+    mutationFn: (fiscalStartDay: number) => updateHousehold({ fiscalStartDay }),
+    onSuccess: (_result, fiscalStartDay) => {
+      toast.success(
+        fiscalStartDay === DEFAULT_START_DAY ? '달력 월 기준으로 바꿨어요.' : `매달 ${fiscalStartDay}일부터 한 달로 계산해요.`,
+      );
+      void queryClient.invalidateQueries();
+    },
+    onError: (error) => toast.error(isApiError(error) ? error.message : '바꾸지 못했어요.'),
+  });
+
   if (me.isPending) {
     return (
       <Card
@@ -59,6 +80,7 @@ export default function HouseholdSection() {
 
   const inviteCode = me.data?.household?.inviteCode ?? '';
   const kind = me.data?.household?.kind ?? 'COUPLE';
+  const startDay = me.data?.household?.fiscalStartDay ?? DEFAULT_START_DAY;
   const rule = HOUSEHOLD_KIND_RULES[kind];
   const memberCount = me.data?.members.length ?? 0;
   // 자리가 남아 있을 때만 초대 코드를 보여 준다. 개인 장부는 정원이 1명이라 늘 숨는다.
@@ -85,6 +107,21 @@ export default function HouseholdSection() {
                 onChange={(value) => value !== kind && kindChange.mutate(value as HouseholdKind)}
                 ariaLabel="장부 유형"
                 isFullWidth={false}
+              />
+            </dd>
+          </div>
+          <div className={styles.householdsection__row}>
+            <dt>월급일</dt>
+            <dd>
+              <Select
+                options={START_DAY_OPTIONS}
+                value={String(startDay)}
+                onChange={(event) => {
+                  const next = Number(event.target.value);
+                  if (next !== startDay) startDayChange.mutate(next);
+                }}
+                disabled={startDayChange.isPending}
+                aria-label="월급일"
               />
             </dd>
           </div>

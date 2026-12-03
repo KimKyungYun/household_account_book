@@ -3,7 +3,8 @@ import { prisma } from '@/lib/prisma';
 import { assertMemberUsable, assertPaymentMethodUsable } from '@/lib/repository/reference';
 import { badRequest, notFound } from '@/lib/api/httpError';
 import { logger } from '@/lib/logger';
-import { currentYearMonth, monthEnd, todayInSeoul } from '@/utils/ts/formatDate';
+import { autoEntryUntil, getStartDay } from '@/lib/repository/period';
+import { currentYearMonth, todayInSeoul } from '@/utils/ts/formatDate';
 import { buildSchedule } from '@/utils/ts/loanSchedule';
 import type { LoanTerms } from '@/utils/ts/loanSchedule';
 import type { CreateLoanInput, UpdateLoanInput } from '@/service/loan/schema';
@@ -507,7 +508,7 @@ async function createLoanTransactions(
  */
 export async function backfillLoans(
   ctx: { householdId: string; userId: string },
-  until: string = monthEnd(currentYearMonth()),
+  until: string,
   options: { loanId?: string } = {},
 ): Promise<LoanBackfillResult> {
   const today = todayInSeoul();
@@ -567,6 +568,6 @@ export async function backfillLoans(
 }
 
 /** 대출을 등록·수정한 직후에 그 대출의 지난 회차를 바로 채운다. */
-export function backfillLoan(ctx: { householdId: string; userId: string }, loanId: string) {
-  return backfillLoans(ctx, monthEnd(currentYearMonth()), { loanId });
+export async function backfillLoan(ctx: { householdId: string; userId: string }, loanId: string) {
+  return backfillLoans(ctx, autoEntryUntil(await getStartDay(ctx.householdId)), { loanId });
 }

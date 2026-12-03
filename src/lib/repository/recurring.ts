@@ -4,7 +4,8 @@ import { assertMemberUsable, assertPaymentMethodUsable } from '@/lib/repository/
 import { badRequest, notFound } from '@/lib/api/httpError';
 import { logger } from '@/lib/logger';
 import { nextOccurrence, occurrencesBetween } from '@/lib/domain/recurring';
-import { currentYearMonth, monthEnd, todayInSeoul } from '@/utils/ts/formatDate';
+import { autoEntryUntil, getStartDay } from '@/lib/repository/period';
+import { todayInSeoul } from '@/utils/ts/formatDate';
 import type { Prisma } from '@/generated/prisma/client';
 import type { RecurrenceRule } from '@/lib/domain/recurring';
 import type { CreateRecurringInput, UpdateRecurringInput } from '@/service/recurring/schema';
@@ -282,7 +283,7 @@ async function createOccurrences(
  */
 export async function backfillRecurring(
   ctx: { householdId: string; userId: string },
-  until: string = monthEnd(currentYearMonth()),
+  until: string,
   options: { ruleId?: string } = {},
 ): Promise<BackfillResult> {
   const today = todayInSeoul();
@@ -332,6 +333,6 @@ export async function backfillRecurring(
  * 스로틀 값(`lastRecurringRunOn`)은 건드리지 않는다. 이 호출은 가구 전체 스캔이 아니라
  * 규칙 한 건만 보므로, 그 값을 갱신하면 아직 안 본 다른 규칙들이 하루 동안 막힌다.
  */
-export function backfillRecurringRule(ctx: { householdId: string; userId: string }, ruleId: string) {
-  return backfillRecurring(ctx, monthEnd(currentYearMonth()), { ruleId });
+export async function backfillRecurringRule(ctx: { householdId: string; userId: string }, ruleId: string) {
+  return backfillRecurring(ctx, autoEntryUntil(await getStartDay(ctx.householdId)), { ruleId });
 }

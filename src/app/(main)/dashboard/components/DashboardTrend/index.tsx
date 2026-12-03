@@ -8,28 +8,32 @@ import CustomEcharts from '@/components/common/CustomEcharts';
 import { fadingBar, quietCategoryAxis, quietValueAxis, useBaseOption } from '@/components/common/CustomEcharts/useBaseOption';
 import EmptyState from '@/components/common/EmptyState';
 import { SkeletonChart } from '@/components/common/Skeleton';
+import { usePeriod } from '@/hooks/usePeriod';
 import { QUERY_KEY } from '@/interface/key/queryKey';
 import { getMonthlyTrend } from '@/service/stats';
-import { currentYearMonth, shiftYearMonth } from '@/utils/ts/formatDate';
+import { shiftYearMonth } from '@/utils/ts/formatDate';
 import styles from './DashboardTrend.module.scss';
 import type { EChartsOption } from 'echarts';
 
 const MONTHS_BACK = 5;
 
 export default function DashboardTrend() {
-  const to = currentYearMonth();
+  const period = usePeriod();
+  const to = period.currentKey;
   const from = shiftYearMonth(to, -MONTHS_BACK);
   const { colors, base } = useBaseOption();
 
   const { data, isPending } = useQuery({
     queryKey: QUERY_KEY.STATS.MONTHLY({ from, to }),
     queryFn: () => getMonthlyTrend({ from, to }),
+    enabled: period.isReady,
   });
 
   const points = useMemo(() => data ?? [], [data]);
+  const { shortLabelOf } = period;
 
   // 옵션을 렌더마다 새로 만들면 차트가 매번 처음부터 다시 그려진다.
-  // 이번 달(맨 오른쪽)만 진하게, 지난 달들은 옅게 — 눈이 먼저 이번 달에 간다.
+  // 이번 기간(맨 오른쪽)만 진하게, 지난 기간들은 옅게 — 눈이 먼저 이번 기간에 간다.
   const option = useMemo<EChartsOption>(() => {
     const lastIndex = points.length - 1;
     const barsOf = (key: 'income' | 'expense', color: string) =>
@@ -40,7 +44,7 @@ export default function DashboardTrend() {
 
     return {
       ...base,
-      xAxis: quietCategoryAxis(colors, points.map((point) => `${Number(point.yearMonth.slice(5))}월`)),
+      xAxis: quietCategoryAxis(colors, points.map((point) => shortLabelOf(point.yearMonth))),
       yAxis: quietValueAxis(colors),
       series: [
         {
@@ -58,7 +62,7 @@ export default function DashboardTrend() {
         },
       ],
     };
-  }, [base, colors, points]);
+  }, [base, colors, points, shortLabelOf]);
 
   if (isPending) {
     return (

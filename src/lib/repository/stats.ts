@@ -1,5 +1,8 @@
 import { prisma } from '@/lib/prisma';
-import { monthRange, shiftYearMonth } from '@/utils/ts/formatDate';
+import { getStartDay } from '@/lib/repository/period';
+import { shiftYearMonth } from '@/utils/ts/formatDate';
+import { periodKeyOf, periodKeysBetween, periodRange } from '@/utils/ts/period';
+import type { PeriodRange } from '@/utils/ts/period';
 import type { CategoryShareDto, DailyTotalDto, MemberStatDto, MonthlyPointDto, OverviewDto } from '@/service/stats/type';
 
 /**
@@ -7,9 +10,7 @@ import type { CategoryShareDto, DailyTotalDto, MemberStatDto, MonthlyPointDto, O
  * GROUP BY 가 한 자릿수 ms 다 — 월 마감 스냅샷 테이블을 둘 이유가 없다.
  * (정산 확정만 예외다. 그건 성능이 아니라 '합의한 사실 동결'이 목적이다)
  */
-async function totalsOf(householdId: string, yearMonth: string) {
-  const { from, toExclusive } = monthRange(yearMonth);
-
+async function totalsOf(householdId: string, { from, toExclusive }: PeriodRange) {
   const grouped = await prisma.transaction.groupBy({
     by: ['type'],
     where: { householdId, date: { gte: new Date(from), lt: new Date(toExclusive) } },
@@ -23,15 +24,41 @@ async function totalsOf(householdId: string, yearMonth: string) {
   return { income, expense, net: income - expense };
 }
 
+/**
+ * 기간 안에서 수입·지출 밖으로 나간 돈 — 자산으로 옮긴 돈과 대출 원금 상환.
+ * 둘 다 옮긴 돈(TRANSFER)이라 쓴 돈에는 들어가지 않지만, 통장에서 실제로 빠져나간다.
+ */
+async function outflowsOf(householdId: string, { from, toExclusive }: PeriodRange) {
+  const date = { gte: new Date(from), lt: new Date(toExclusive) };
+  const [saved, loanPrincipal] = await Promise.all([
+    prisma.transaction.aggregate({
+      where: { householdId, type: 'TRANSFER', assetId: { not: null }, date },
+      _sum: { amount: true },
+    }),
+    prisma.transaction.aggregate({
+      where: { householdId, type: 'TRANSFER', loanId: { not: null }, date },
+      _sum: { amount: true },
+    }),
+  ]);
+
+  return { saved: saved._sum.amount ?? 0, loanPrincipal: loanPrincipal._sum.amount ?? 0 };
+}
+
 export async function getOverview(householdId: string, yearMonth: string): Promise<OverviewDto> {
-  const [current, prev] = await Promise.all([
-    totalsOf(householdId, yearMonth),
-    totalsOf(householdId, shiftYearMonth(yearMonth, -1)),
+  const startDay = await getStartDay(householdId);
+  const range = periodRange(yearMonth, startDay);
+  const [current, prev, outflows] = await Promise.all([
+    totalsOf(householdId, range),
+    totalsOf(householdId, periodRange(shiftYearMonth(yearMonth, -1), startDay)),
+    outflowsOf(householdId, range),
   ]);
 
   return {
     yearMonth,
     ...current,
+    ...outflows,
+    // 자산으로 옮긴 돈까지 남은 돈에 두면, 그 돈을 다시 자산에 넣을 때 두 번 쌓인다.
+    left: current.net - outflows.saved - outflows.loanPrincipal,
     prev,
     // 전월이 0원이면 증감률을 낼 수 없다. 화면에서 Infinity 를 만들지 않게 서버가 null 로 정한다.
     expenseDeltaRate: prev.expense === 0 ? null : (current.expense - prev.expense) / prev.expense,
@@ -39,15 +66,10 @@ export async function getOverview(householdId: string, yearMonth: string): Promi
 }
 
 export async function getMonthlyTrend(householdId: string, from: string, to: string): Promise<MonthlyPointDto[]> {
-  const months: string[] = [];
-  let cursor = from;
-  while (cursor <= to) {
-    months.push(cursor);
-    cursor = shiftYearMonth(cursor, 1);
-  }
-
-  const start = monthRange(months[0] ?? from).from;
-  const end = monthRange(months[months.length - 1] ?? to).toExclusive;
+  const startDay = await getStartDay(householdId);
+  const months = periodKeysBetween(from, to);
+  const start = periodRange(from, startDay).from;
+  const end = periodRange(to, startDay).toExclusive;
 
   const rows = await prisma.transaction.findMany({
     where: { householdId, type: { in: ['INCOME', 'EXPENSE'] }, date: { gte: new Date(start), lt: new Date(end) } },
@@ -55,7 +77,7 @@ export async function getMonthlyTrend(householdId: string, from: string, to: str
   });
 
   return months.map((yearMonth) => {
-    const mine = rows.filter((row) => row.date.toISOString().slice(0, 7) === yearMonth);
+    const mine = rows.filter((row) => periodKeyOf(row.date.toISOString().slice(0, 10), startDay) === yearMonth);
     const income = mine.filter((row) => row.type === 'INCOME').reduce((sum, row) => sum + row.amount, 0);
     const expense = mine.filter((row) => row.type === 'EXPENSE').reduce((sum, row) => sum + row.amount, 0);
 
@@ -70,8 +92,9 @@ export async function getCategoryShares(
   limit: number,
   type: 'EXPENSE' | 'INCOME' = 'EXPENSE',
 ): Promise<CategoryShareDto[]> {
-  const current = monthRange(yearMonth);
-  const previous = monthRange(shiftYearMonth(yearMonth, -1));
+  const startDay = await getStartDay(householdId);
+  const current = periodRange(yearMonth, startDay);
+  const previous = periodRange(shiftYearMonth(yearMonth, -1), startDay);
 
   const [rows, categories] = await Promise.all([
     prisma.transaction.findMany({
@@ -136,7 +159,7 @@ export async function getCategoryShares(
 }
 
 export async function getMemberStats(householdId: string, yearMonth: string): Promise<MemberStatDto[]> {
-  const { from, toExclusive } = monthRange(yearMonth);
+  const { from, toExclusive } = periodRange(yearMonth, await getStartDay(householdId));
 
   const [members, rows] = await Promise.all([
     prisma.householdMember.findMany({
@@ -167,13 +190,13 @@ export async function getMemberStats(householdId: string, yearMonth: string): Pr
 }
 
 /**
- * 그 달의 날짜별 수입·지출.
+ * 그 기간의 날짜별 수입·지출.
  *
  * 달력이 칸마다 숫자를 적으려면 하루치씩 서른 번 묻는 대신 한 번에 받아야 한다.
  * 거래가 없는 날은 결과에 들어가지 않는다 — 화면이 0 으로 채운다.
  */
 export async function getDailyTotals(householdId: string, yearMonth: string): Promise<DailyTotalDto[]> {
-  const { from, toExclusive } = monthRange(yearMonth);
+  const { from, toExclusive } = periodRange(yearMonth, await getStartDay(householdId));
 
   const rows = await prisma.transaction.groupBy({
     by: ['date', 'type'],

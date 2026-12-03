@@ -11,7 +11,15 @@ export interface MeMemberDto {
 export interface MeDto {
   user: { id: string; email: string };
   member: MeMemberDto | null;
-  household: { id: string; name: string; kind: HouseholdKind; currency: string; inviteCode: string } | null;
+  household: {
+    id: string;
+    name: string;
+    kind: HouseholdKind;
+    currency: string;
+    inviteCode: string;
+    /** 월급일 1~31. 1이면 달력 월. */
+    fiscalStartDay: number;
+  } | null;
   members: MeMemberDto[];
 }
 

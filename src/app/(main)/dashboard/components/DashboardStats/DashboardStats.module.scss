@@ -20,6 +20,16 @@
     @include t.label-small;
   }
 
+  // 내용이 없어도 한 줄 높이를 지켜, 옮긴 돈이 생길 때 아래 상자가 밀리지 않게 한다.
+  &__heronote {
+    overflow: hidden;
+    color: var(--text-tertiary);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+
+    @include t.label-small;
+  }
+
   // 번 돈과 쓴 돈을 좌우로. 폰에서도 나란히 둬야 둘을 한눈에 비교한다.
   &__boxes {
     display: grid;

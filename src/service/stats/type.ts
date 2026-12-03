@@ -31,10 +31,18 @@ export interface MemberStatDto {
 }
 
 export interface OverviewDto {
+  /** 기간 키 — 기간이 시작하는 달 'YYYY-MM' (utils/ts/period.ts) */
   yearMonth: string;
   income: number;
   expense: number;
+  /** 번 돈 − 쓴 돈 */
   net: number;
+  /** 자산으로 옮긴 돈 */
+  saved: number;
+  /** 대출 원금 상환 */
+  loanPrincipal: number;
+  /** 남은 돈 = 번 돈 − 쓴 돈 − 자산으로 옮긴 돈 − 대출 원금 상환 */
+  left: number;
   prev: { income: number; expense: number; net: number };
   /** 전월 대비 지출 증감. 전월이 0이면 null. */
   expenseDeltaRate: number | null;

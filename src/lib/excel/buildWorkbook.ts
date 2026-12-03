@@ -1,6 +1,6 @@
 import ExcelJS from 'exceljs';
 import { prisma } from '@/lib/prisma';
-import { formatYearMonthLabel } from '@/utils/ts/formatDate';
+import { formatPeriodLabel, periodKeyOf, periodKeysBetween } from '@/utils/ts/period';
 
 export interface ExcelRange {
   from: string;
@@ -24,17 +24,14 @@ function nextDay(value: string): Date {
   return new Date(toDateOnly(value).getTime() + 86_400_000);
 }
 
-function yearMonthsBetween(from: string, to: string): string[] {
-  const result: string[] = [];
-  const cursor = new Date(`${from.slice(0, 7)}-01T00:00:00.000Z`);
-  const last = `${to.slice(0, 7)}`;
+/** 내보낼 날짜 범위에 걸친 월급일 기준 기간 키. */
+function periodKeysOf(range: ExcelRange, startDay: number): string[] {
+  return periodKeysBetween(periodKeyOf(range.from, startDay), periodKeyOf(range.to, startDay));
+}
 
-  while (cursor.toISOString().slice(0, 7) <= last) {
-    result.push(cursor.toISOString().slice(0, 7));
-    cursor.setUTCMonth(cursor.getUTCMonth() + 1);
-  }
-
-  return result;
+/** 거래가 속한 기간 키. */
+function rowPeriodKey(row: Row, startDay: number): string {
+  return periodKeyOf(row.date.toISOString().slice(0, 10), startDay);
 }
 
 function styleHeaderRow(row: ExcelJS.Row) {
@@ -57,7 +54,7 @@ export async function buildWorkbook(
   sheets: readonly ExcelSheet[],
 ): Promise<{ buffer: ArrayBuffer; householdName: string }> {
   const [household, members, transactions] = await Promise.all([
-    prisma.household.findUniqueOrThrow({ where: { id: householdId }, select: { name: true } }),
+    prisma.household.findUniqueOrThrow({ where: { id: householdId }, select: { name: true, fiscalStartDay: true } }),
     prisma.householdMember.findMany({
       where: { householdId },
       orderBy: { slot: 'asc' },
@@ -84,9 +81,10 @@ export async function buildWorkbook(
   workbook.creator = '모아';
   workbook.created = new Date();
 
-  if (sheets.includes('summary')) addSummarySheet(workbook, range, transactions, members);
+  const startDay = household.fiscalStartDay;
+  if (sheets.includes('summary')) addSummarySheet(workbook, range, startDay, transactions, members);
   if (sheets.includes('detail')) addDetailSheet(workbook, transactions);
-  if (sheets.includes('pivot')) addPivotSheet(workbook, range, transactions);
+  if (sheets.includes('pivot')) addPivotSheet(workbook, range, startDay, transactions);
 
   const buffer = await workbook.xlsx.writeBuffer();
 
@@ -108,6 +106,7 @@ interface Row {
 function addSummarySheet(
   workbook: ExcelJS.Workbook,
   range: ExcelRange,
+  startDay: number,
   rows: Row[],
   members: { id: string; displayName: string }[],
 ) {
@@ -134,13 +133,13 @@ function addSummarySheet(
   }
 
   sheet.addRow([]);
-  styleHeaderRow(sheet.addRow(['월', '수입', '지출', '순액']));
-  for (const yearMonth of yearMonthsBetween(range.from, range.to)) {
-    const monthRows = rows.filter((row) => row.date.toISOString().slice(0, 7) === yearMonth);
+  styleHeaderRow(sheet.addRow(['기간', '수입', '지출', '순액']));
+  for (const yearMonth of periodKeysOf(range, startDay)) {
+    const monthRows = rows.filter((row) => rowPeriodKey(row, startDay) === yearMonth);
     const monthIncome = monthRows.filter((row) => row.type === 'INCOME').reduce((sum, row) => sum + row.amount, 0);
     const monthExpense = monthRows.filter((row) => row.type === 'EXPENSE').reduce((sum, row) => sum + row.amount, 0);
 
-    const row = sheet.addRow([formatYearMonthLabel(yearMonth), monthIncome, monthExpense, monthIncome - monthExpense]);
+    const row = sheet.addRow([formatPeriodLabel(yearMonth, startDay), monthIncome, monthExpense, monthIncome - monthExpense]);
     for (const index of [2, 3, 4]) row.getCell(index).numFmt = MONEY_FORMAT;
   }
 
@@ -203,9 +202,9 @@ function addDetailSheet(workbook: ExcelJS.Workbook, rows: Row[]) {
   }
 }
 
-function addPivotSheet(workbook: ExcelJS.Workbook, range: ExcelRange, rows: Row[]) {
+function addPivotSheet(workbook: ExcelJS.Workbook, range: ExcelRange, startDay: number, rows: Row[]) {
   const sheet = workbook.addWorksheet('카테고리피벗');
-  const months = yearMonthsBetween(range.from, range.to);
+  const months = periodKeysOf(range, startDay);
 
   sheet.columns = [
     { width: 16 },
@@ -215,7 +214,7 @@ function addPivotSheet(workbook: ExcelJS.Workbook, range: ExcelRange, rows: Row[
     { width: 10 },
   ];
 
-  styleHeaderRow(sheet.addRow(['대분류', '소분류', ...months, '합계', '구성비']));
+  styleHeaderRow(sheet.addRow(['대분류', '소분류', ...months.map((month) => formatPeriodLabel(month, startDay)), '합계', '구성비']));
 
   const expenses = rows.filter((row) => row.type === 'EXPENSE');
   const grandTotal = expenses.reduce((sum, row) => sum + row.amount, 0);
@@ -237,7 +236,7 @@ function addPivotSheet(workbook: ExcelJS.Workbook, range: ExcelRange, rows: Row[
       parent,
       '',
       ...months.map((month) =>
-        sumOf((row) => (row.category?.parent?.name ?? '분류 없음') === parent && row.date.toISOString().slice(0, 7) === month)),
+        sumOf((row) => (row.category?.parent?.name ?? '분류 없음') === parent && rowPeriodKey(row, startDay) === month)),
       sumOf((row) => (row.category?.parent?.name ?? '분류 없음') === parent),
       grandTotal === 0 ? 0 : sumOf((row) => (row.category?.parent?.name ?? '분류 없음') === parent) / grandTotal,
     ]);
@@ -251,7 +250,7 @@ function addPivotSheet(workbook: ExcelJS.Workbook, range: ExcelRange, rows: Row[
         '',
         child,
         ...months.map((month) =>
-          sumOf((row) => row.category?.name === child && (row.category?.parent?.name ?? '분류 없음') === parent && row.date.toISOString().slice(0, 7) === month)),
+          sumOf((row) => row.category?.name === child && (row.category?.parent?.name ?? '분류 없음') === parent && rowPeriodKey(row, startDay) === month)),
         sumOf((row) => row.category?.name === child && (row.category?.parent?.name ?? '분류 없음') === parent),
         grandTotal === 0
           ? 0
@@ -265,7 +264,7 @@ function addPivotSheet(workbook: ExcelJS.Workbook, range: ExcelRange, rows: Row[
   const totalRow = sheet.addRow([
     '전체',
     '',
-    ...months.map((month) => sumOf((row) => row.date.toISOString().slice(0, 7) === month)),
+    ...months.map((month) => sumOf((row) => rowPeriodKey(row, startDay) === month)),
     grandTotal,
     grandTotal === 0 ? 0 : 1,
   ]);

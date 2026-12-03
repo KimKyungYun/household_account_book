@@ -36,7 +36,7 @@ export interface AssetSummaryDto {
   assets: AssetDto[];
   /** 살아 있는 자산의 잔액 합. */
   totalBalance: number;
-  /** 이번 달에 새로 들어간 금액. */
+  /** 이번 기간에 새로 들어간 금액. */
   addedThisMonth: number;
 }
 

@@ -25,8 +25,14 @@ export const PATCH = withHandler({ body: updateHouseholdSchema }, async (ctx, { 
   if (body.members) await assertMemberRelations(ctx.householdId, body.members.map((member) => member.relation));
 
   await prisma.$transaction(async (tx) => {
-    if (body.name) {
-      await tx.household.update({ where: { id: ctx.householdId }, data: { name: body.name } });
+    if (body.name || body.fiscalStartDay) {
+      await tx.household.update({
+        where: { id: ctx.householdId },
+        data: {
+          ...(body.name ? { name: body.name } : {}),
+          ...(body.fiscalStartDay ? { fiscalStartDay: body.fiscalStartDay } : {}),
+        },
+      });
     }
 
     for (const member of body.members ?? []) {

@@ -13,6 +13,7 @@ export const PATH = {
   ASSETS: '/assets',
   RECURRINGS: '/recurrings',
   REPORTS: '/reports',
+  CLOSING: '/closing',
   SETTINGS: '/settings',
 } as const;
 
@@ -28,7 +29,7 @@ export const TRANSACTIONS_QUERY = {
 export interface TransactionsFilter {
   type?: 'INCOME' | 'EXPENSE' | 'TRANSFER';
   categoryId?: string;
-  /** 'YYYY-MM' */
+  /** 기간 키 'YYYY-MM' — 기간이 시작하는 달 (utils/ts/period.ts) */
   yearMonth?: string;
 }
 
@@ -41,4 +42,9 @@ export function transactionsPath(filter: TransactionsFilter): string {
   const query = search.toString();
 
   return query ? `${PATH.TRANSACTIONS}?${query}` : PATH.TRANSACTIONS;
+}
+
+/** 남은 돈 정리 화면 주소. 기간을 주면 그 기간을 열고, 없으면 정리할 기간을 화면이 정한다. */
+export function closingPath(periodKey?: string): string {
+  return periodKey ? `${PATH.CLOSING}?period=${periodKey}` : PATH.CLOSING;
 }

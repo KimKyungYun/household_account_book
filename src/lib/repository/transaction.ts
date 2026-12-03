@@ -2,7 +2,7 @@ import { prisma } from '@/lib/prisma';
 import { assertAssetUsable } from '@/lib/repository/asset';
 import { assertMemberUsable, assertPaymentMethodUsable } from '@/lib/repository/reference';
 import { badRequest, conflict, notFound, staleWrite } from '@/lib/api/httpError';
-import { monthRange } from '@/utils/ts/formatDate';
+import { periodRangeOf } from '@/lib/repository/period';
 import type { Prisma } from '@/generated/prisma/client';
 import type { CreateTransactionInput, TransactionListQuery, UpdateTransactionInput } from '@/service/transaction/schema';
 import type { TransactionListDto, TransactionListItemDto } from '@/service/transaction/type';
@@ -38,7 +38,7 @@ const ORDER_BY: Record<TransactionListQuery['sort'], Prisma.TransactionOrderByWi
 
 async function buildWhere(householdId: string, query: TransactionListQuery): Promise<Prisma.TransactionWhereInput> {
   const range = query.yearMonth
-    ? monthRange(query.yearMonth)
+    ? await periodRangeOf(householdId, query.yearMonth)
     : { from: query.from, toExclusive: query.to ? toDateString(new Date(toDateOnly(query.to).getTime() + 86_400_000)) : undefined };
 
   // 대분류를 고르면 그 아래 소분류까지 포함한다 — 사용자는 '식비'를 골랐다고 생각한다.

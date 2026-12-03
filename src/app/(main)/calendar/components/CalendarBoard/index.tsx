@@ -14,11 +14,12 @@ import { SkeletonCalendar, SkeletonRows } from '@/components/common/Skeleton';
 import TransactionForm, { useIsTransactionFormSaving } from '@/components/transaction/TransactionForm';
 import MonthGrid from '@/components/transaction/MonthGrid';
 import TransactionRow from '@/components/transaction/TransactionRow';
+import { usePeriod } from '@/hooks/usePeriod';
 import { QUERY_KEY } from '@/interface/key/queryKey';
 import { getTransactions } from '@/service/transaction';
 import { getDailyTotals } from '@/service/stats';
 import { cn } from '@/utils/ts/cn';
-import { currentYearMonth, formatDateLabel, formatYearMonthLabel, monthRange, shiftYearMonth, todayInSeoul } from '@/utils/ts/formatDate';
+import { formatDateLabel, shiftYearMonth, todayInSeoul } from '@/utils/ts/formatDate';
 import type { TransactionListItemDto } from '@/service/transaction/type';
 import styles from './CalendarBoard.module.scss';
 
@@ -31,28 +32,33 @@ export default function CalendarBoard() {
   const requested = useSearchParams().get('date');
   const initial = requested && /^\d{4}-\d{2}-\d{2}$/.test(requested) ? requested : today;
 
-  const [yearMonth, setYearMonth] = useState(initial.slice(0, 7));
+  const period = usePeriod();
+  // 기간을 옮기기 전에는 고른 날짜가 속한 기간을 따른다. 월급일을 불러오기 전에 정해 두면 달력 월로 굳는다.
+  const [movedKey, setMovedKey] = useState<string | null>(null);
   const [selected, setSelected] = useState<string>(initial);
+  const yearMonth = movedKey ?? period.keyOf(initial);
   const [isCreating, setIsCreating] = useState(false);
   const [editing, setEditing] = useState<TransactionListItemDto | null>(null);
   const queryClient = useQueryClient();
 
-  // 달을 넘기는 동안 앞 달 달력을 흐리게 남겨 둔다.
+  // 기간을 넘기는 동안 앞 기간 달력을 흐리게 남겨 둔다.
   const daily = useQuery({
     queryKey: QUERY_KEY.STATS.DAILY(yearMonth),
     queryFn: () => getDailyTotals(yearMonth),
     placeholderData: keepPreviousData,
+    enabled: period.isReady,
   });
 
-  // 앞뒤 달 달력을 미리 받아 둔다. '지난 달'·'다음 달'을 누르는 순간 바로 그려진다.
+  // 앞뒤 기간 달력을 미리 받아 둔다. '지난 달'·'다음 달'을 누르는 순간 바로 그려진다.
   useEffect(() => {
+    if (!period.isReady) return;
     for (const month of [shiftYearMonth(yearMonth, -1), shiftYearMonth(yearMonth, 1)]) {
       void queryClient.prefetchQuery({
         queryKey: QUERY_KEY.STATS.DAILY(month),
         queryFn: () => getDailyTotals(month),
       });
     }
-  }, [yearMonth, queryClient]);
+  }, [yearMonth, queryClient, period.isReady]);
 
   // 고른 날짜 하루치. 달력 숫자와 같은 데이터를 두 번 세지 않고 목록만 따로 받는다.
   const dayParams = { from: selected, to: selected, pageSize: 50, sort: 'date.desc' as const, page: 1 };
@@ -76,9 +82,9 @@ export default function CalendarBoard() {
 
   const moveMonth = (months: number) => {
     const next = shiftYearMonth(yearMonth, months);
-    setYearMonth(next);
-    // 달을 옮기면 그 달 1일을 고른다 — 지난 달의 날짜가 남아 있으면 목록이 비어 보인다.
-    setSelected(next === currentYearMonth() ? today : monthRange(next).from);
+    setMovedKey(next);
+    // 기간을 옮기면 그 기간 첫날을 고른다 — 지난 기간의 날짜가 남아 있으면 목록이 비어 보인다.
+    setSelected(next === period.currentKey ? today : period.rangeOf(next).from);
   };
 
   const monthTotal = (daily.data ?? []).reduce(
@@ -90,7 +96,7 @@ export default function CalendarBoard() {
     <>
       <Card
         tone="feature"
-        title={`${formatYearMonthLabel(yearMonth)} 달력`}
+        title={period.isReady ? `${period.labelOf(yearMonth)} 달력` : '달력'}
         icon="🗓️"
         description="날짜를 누르면 그날 오간 돈을 보고 바로 적을 수 있어요"
         action={
@@ -149,7 +155,7 @@ export default function CalendarBoard() {
             </div>
 
             <MonthGrid
-              yearMonth={yearMonth}
+              range={period.rangeOf(yearMonth)}
               totals={totals}
               today={today}
               selected={selected}

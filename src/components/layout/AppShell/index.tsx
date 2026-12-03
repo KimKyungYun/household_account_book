@@ -1,3 +1,4 @@
+import ClosingReminder from '@/components/layout/ClosingReminder';
 import FetchingBar from '@/components/layout/FetchingBar';
 import MobileMenu from '@/components/layout/MobileMenu';
 import MobileTabBar from '@/components/layout/MobileTabBar';
@@ -40,6 +41,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
 
       <MobileMenu />
       <SessionTokenSync />
+      <ClosingReminder />
     </div>
   );
 }

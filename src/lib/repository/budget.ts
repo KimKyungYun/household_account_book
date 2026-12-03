@@ -1,6 +1,6 @@
 import { prisma } from '@/lib/prisma';
 import { badRequest } from '@/lib/api/httpError';
-import { monthRange } from '@/utils/ts/formatDate';
+import { periodRangeOf } from '@/lib/repository/period';
 import type { BudgetMonthDto, BudgetRowDto, BudgetStatus } from '@/service/budget/type';
 import type { CopyBudgetInput, PutBudgetsInput } from '@/service/budget/schema';
 
@@ -22,7 +22,7 @@ function statusOf(budgetAmount: number | null, actualAmount: number): BudgetStat
  * 소분류 예산은 독립 라인으로 두고 대분류 예산과 합산하지 않는다 — 이중 계상을 막는다.
  */
 export async function getBudgetMonth(householdId: string, yearMonth: string): Promise<BudgetMonthDto> {
-  const { from, toExclusive } = monthRange(yearMonth);
+  const { from, toExclusive } = await periodRangeOf(householdId, yearMonth);
 
   const [categories, budgets, actuals] = await Promise.all([
     prisma.category.findMany({

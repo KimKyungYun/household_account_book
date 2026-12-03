@@ -1,0 +1,57 @@
+@use "styles/tokens/spacing" as s;
+@use "styles/tokens/typography" as t;
+@use "styles/utils/loading" as loading;
+
+.closingboard {
+  display: flex;
+  flex-direction: column;
+  gap: s.$gap-5;
+
+  @include loading.fades;
+
+  &--stale {
+    @include loading.stale;
+  }
+
+  &__nav {
+    display: flex;
+    gap: s.$gap-2;
+  }
+
+  &__hero {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0;
+  }
+
+  &__herolabel {
+    color: var(--text-tertiary);
+
+    @include t.label-small;
+  }
+
+  &__rows {
+    display: flex;
+    flex-direction: column;
+    gap: s.$gap-3;
+    margin: 0;
+  }
+
+  &__row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: s.$gap-4;
+
+    dt {
+      color: var(--text-secondary);
+
+      @include t.label-small;
+    }
+
+    dd {
+      margin: 0;
+    }
+  }
+}

@@ -1,10 +1,13 @@
 import { z } from 'zod';
 import { HOUSEHOLD_KINDS, MEMBER_RELATIONS } from '@/service/household/kind';
+import { MAX_START_DAY, MIN_START_DAY } from '@/utils/ts/period';
 
 export const updateHouseholdSchema = z.object({
   name: z.string().trim().min(1, '가구 이름을 입력해 주세요.').max(30).optional(),
   /** 바꾸면 정원과 고를 수 있는 관계가 달라진다. 인원이 넘치면 서버가 거절한다. */
   kind: z.enum(HOUSEHOLD_KINDS).optional(),
+  /** 월급일. 이 날부터 다음 월급일 전날까지를 한 기간으로 본다. 1이면 달력 월. */
+  fiscalStartDay: z.number().int().min(MIN_START_DAY).max(MAX_START_DAY).optional(),
   members: z
     .array(
       z.object({

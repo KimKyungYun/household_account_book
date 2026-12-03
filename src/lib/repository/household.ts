@@ -217,6 +217,7 @@ export async function getResetSummary(householdId: string): Promise<ResetSummary
  *  2. 반복 거래 — 회차 기록은 Cascade 로 함께 지워진다. 남기면 다음 접속 때 이번 달 거래를 다시 만든다
  *  3. 대출 — 상환 회차는 Cascade 로 함께 지워진다. 남기면 거래가 없는 지난 회차를 다시 적는다
  *  4. 자산
+ *  5. 기간 마감 기록 — 넣은 기록은 1에서 함께 지워지고, 넘긴 기록이 남으면 지운 기간에 알림이 뜨지 않는다
  */
 export async function resetHouseholdData(householdId: string): Promise<ResetCountsDto> {
   return prisma.$transaction(async (tx) => {
@@ -224,6 +225,7 @@ export async function resetHouseholdData(householdId: string): Promise<ResetCoun
     const recurringRules = await tx.recurringRule.deleteMany({ where: { householdId } });
     const loans = await tx.loan.deleteMany({ where: { householdId } });
     const assets = await tx.asset.deleteMany({ where: { householdId } });
+    await tx.periodClosing.deleteMany({ where: { householdId } });
 
     return {
       transactions: transactions.count,

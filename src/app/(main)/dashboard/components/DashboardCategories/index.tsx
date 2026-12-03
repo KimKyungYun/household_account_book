@@ -6,24 +6,26 @@ import Card from '@/components/common/Card';
 import EmptyState from '@/components/common/EmptyState';
 import Reveal from '@/components/common/Reveal';
 import { SkeletonRows } from '@/components/common/Skeleton';
+import { usePeriod } from '@/hooks/usePeriod';
 import { QUERY_KEY } from '@/interface/key/queryKey';
 import { getCategoryShares } from '@/service/stats';
 import { transactionsPath } from '@/routes/paths';
-import { currentYearMonth } from '@/utils/ts/formatDate';
 import { categoryParamsOf } from '../../utils/categoryParams';
 import CategoryAmountList from '../CategoryAmountList';
 import styles from './DashboardCategories.module.scss';
 
 const TITLE = '분류별 지출';
-const DESCRIPTION = '이번 달은 이렇게 돈을 썼어요';
+const DESCRIPTION = '이번 기간은 이렇게 돈을 썼어요';
 
-/** 이번 달 지출을 분류마다 아이콘·비중·금액으로 늘어놓고, 맨 아래에 총합을 둔다. 줄을 누르면 그 분류의 거래로 간다. */
+/** 이번 기간 지출을 분류마다 아이콘·비중·금액으로 늘어놓고, 맨 아래에 총합을 둔다. 줄을 누르면 그 분류의 거래로 간다. */
 export default function DashboardCategories() {
-  const yearMonth = currentYearMonth();
+  const period = usePeriod();
+  const yearMonth = period.currentKey;
   const params = categoryParamsOf(yearMonth, 'EXPENSE');
   const { data, isPending } = useQuery({
     queryKey: QUERY_KEY.STATS.CATEGORIES(params),
     queryFn: () => getCategoryShares(params),
+    enabled: period.isReady,
   });
 
   const rows = data ?? [];
@@ -42,12 +44,12 @@ export default function DashboardCategories() {
         />
       ) : rows.length === 0 ? (
         <EmptyState
-          title="이번 달은 아직 쓴 돈이 없어요"
+          title="이번 기간은 아직 쓴 돈이 없어요"
           description="지출을 적으면 여기에 보여 드릴게요."
         />
       ) : (
         <Reveal className={styles.dashboardcategories}>
-          {/* 분류를 누르면 이번 달 그 분류의 거래만 걸러 보여 준다. */}
+          {/* 분류를 누르면 이번 기간 그 분류의 거래만 걸러 보여 준다. */}
           <CategoryAmountList
             rows={rows}
             hrefOf={(row) => transactionsPath({ type: 'EXPENSE', yearMonth, categoryId: row.categoryId })}
