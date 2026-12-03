@@ -184,15 +184,13 @@ export default function RecurringFormModal({ rule, isOpen, onClose, onSaved }: R
       return;
     }
 
-    // 서버가 이번 달 회차를 거래로 만든다. 몇 건이 들어갔는지 말해 주지 않으면
+    // 서버가 오늘까지의 회차를 거래로 만든다. 몇 건이 들어갔는지 말해 주지 않으면
     // 사용자는 합계가 왜 늘었는지 모른다.
-    const { created, upcoming } = saved.backfill;
-    const filled = created + upcoming;
-    const detail = upcoming > 0 ? ` (다가올 ${upcoming}건 포함)` : '';
+    const { created } = saved.backfill;
     toast.success(
-      filled === 0
+      created === 0
         ? rule ? '수정했어요.' : '추가했어요.'
-        : `${rule ? '수정했어요' : '추가했어요'}. 이번 달 거래 ${filled}건을 넣어 뒀어요.${detail}`,
+        : `${rule ? '수정했어요' : '추가했어요'}. 오늘까지의 거래 ${created}건을 넣어 뒀어요.`,
     );
     onSaved();
   };

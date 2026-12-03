@@ -38,7 +38,7 @@ export function periodRange(key: string, startDay: number): PeriodRange {
   return { from: startDateOf(key, startDay), toExclusive: startDateOf(shiftYearMonth(key, 1), startDay) };
 }
 
-/** 기간의 마지막 날 (포함). 반복 거래를 기간 끝까지 미리 만들 때 상한으로 쓴다. */
+/** 기간의 마지막 날 (포함). */
 export function periodEnd(key: string, startDay: number): DateString {
   return dayjs(periodRange(key, startDay).toExclusive).subtract(1, 'day').format('YYYY-MM-DD');
 }

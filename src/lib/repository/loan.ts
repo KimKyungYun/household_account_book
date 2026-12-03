@@ -3,7 +3,6 @@ import { prisma } from '@/lib/prisma';
 import { assertMemberUsable, assertPaymentMethodUsable } from '@/lib/repository/reference';
 import { badRequest, notFound } from '@/lib/api/httpError';
 import { logger } from '@/lib/logger';
-import { autoEntryUntil, getStartDay } from '@/lib/repository/period';
 import { currentYearMonth, todayInSeoul } from '@/utils/ts/formatDate';
 import { buildSchedule } from '@/utils/ts/loanSchedule';
 import type { LoanTerms } from '@/utils/ts/loanSchedule';
@@ -380,10 +379,8 @@ export async function deleteLoan(householdId: string, id: string) {
 }
 
 export interface LoanBackfillResult {
-  /** 날짜가 지난 회차 — 확정 거래로 넣었다. */
+  /** 날짜가 된 회차 — 거래로 넣었다. */
   created: number;
-  /** 아직 날짜가 오지 않은 이번 달 회차 — 예정으로 넣었다. */
-  upcoming: number;
   skipped: number;
 }
 
@@ -494,8 +491,8 @@ async function createLoanTransactions(
 /**
  * 상환 회차를 거래로 옮긴다.
  *
- * 반복 거래와 **같은 자리에서 같은 상한(이번 달 말일)으로** 돈다. 그래야 25일 상환이
- * 22일에도 이번 달 지출에 잡혀 대시보드·예산·달력이 같은 숫자를 센다.
+ * 반복 거래와 **같은 자리에서 같은 상한(오늘)으로** 돈다. 그래야 25일 월급과 25일 상환이
+ * 같은 날 함께 잡힌다.
  *
  * 회차마다 거래를 **두 건** 만든다.
  *   · 이자 → EXPENSE. 실제로 나가는 비용이다.
@@ -511,8 +508,7 @@ export async function backfillLoans(
   until: string,
   options: { loanId?: string } = {},
 ): Promise<LoanBackfillResult> {
-  const today = todayInSeoul();
-  const result: LoanBackfillResult = { created: 0, upcoming: 0, skipped: 0 };
+  const result: LoanBackfillResult = { created: 0, skipped: 0 };
 
   const due = await prisma.loanPayment.findMany({
     where: {
@@ -552,10 +548,7 @@ export async function backfillLoans(
   for (const payments of byLoan.values()) {
     try {
       const claimed = await createLoanTransactions(ctx, payments);
-      for (const date of claimed) {
-        if (date > today) result.upcoming += 1;
-        else result.created += 1;
-      }
+      result.created += claimed.length;
       result.skipped += payments.length - claimed.length;
     } catch (error) {
       // 한 대출이 실패해도 나머지는 계속 만든다. 회차가 비어 있으니 다음 진입에서 다시 시도된다.
@@ -569,5 +562,5 @@ export async function backfillLoans(
 
 /** 대출을 등록·수정한 직후에 그 대출의 지난 회차를 바로 채운다. */
 export async function backfillLoan(ctx: { householdId: string; userId: string }, loanId: string) {
-  return backfillLoans(ctx, autoEntryUntil(await getStartDay(ctx.householdId)), { loanId });
+  return backfillLoans(ctx, todayInSeoul(), { loanId });
 }

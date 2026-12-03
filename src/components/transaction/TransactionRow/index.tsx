@@ -12,8 +12,8 @@ interface TransactionRowProps {
 
 /** 모바일 목록의 한 줄. 왼쪽 색 띠가 '누가 냈는지'를 말한다. */
 export function TransactionRow({ transaction, onClick }: TransactionRowProps) {
-  // 반복 거래는 이번 달 끝까지 미리 만들어지므로 아직 오지 않은 날짜의 건이 섞인다.
-  // 상태값을 따로 두지 않고 날짜로 가른다 — 미래면 아직 일어나지 않은 일이다.
+  // 직접 앞날짜로 적은 거래가 섞일 수 있다. 상태값을 따로 두지 않고 날짜로 나눈다 —
+  // 미래면 아직 일어나지 않은 일이다.
   const isUpcoming = transaction.date > todayInSeoul();
 
   return (

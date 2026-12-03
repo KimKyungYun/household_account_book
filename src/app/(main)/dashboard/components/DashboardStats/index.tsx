@@ -16,7 +16,7 @@ import { categoryParamsOf } from '../../utils/categoryParams';
 import MoneyBox from '../MoneyBox';
 import styles from './DashboardStats.module.scss';
 
-const DESCRIPTION = '이번 기간에 예정된 거래까지 계산한 금액이에요';
+const DESCRIPTION = '오늘까지 적힌 거래 기준';
 
 /** 지난 기간 대비 지출 — 줄었으면 칭찬, 늘었으면 담백하게. */
 function deltaText(rate: number | null): string | null {

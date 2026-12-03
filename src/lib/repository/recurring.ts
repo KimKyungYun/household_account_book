@@ -4,7 +4,6 @@ import { assertMemberUsable, assertPaymentMethodUsable } from '@/lib/repository/
 import { badRequest, notFound } from '@/lib/api/httpError';
 import { logger } from '@/lib/logger';
 import { nextOccurrence, occurrencesBetween } from '@/lib/domain/recurring';
-import { autoEntryUntil, getStartDay } from '@/lib/repository/period';
 import { todayInSeoul } from '@/utils/ts/formatDate';
 import type { Prisma } from '@/generated/prisma/client';
 import type { RecurrenceRule } from '@/lib/domain/recurring';
@@ -184,10 +183,8 @@ export async function deleteRecurringRule(householdId: string, id: string) {
 }
 
 export interface BackfillResult {
-  /** 날짜가 지났고 금액이 고정된 회차 — 확정 거래로 넣었다. */
+  /** 날짜가 된 회차 — 거래로 넣었다. */
   created: number;
-  /** 아직 날짜가 오지 않은 이번 달 회차 — 예정으로 넣었다. */
-  upcoming: number;
   /** 이미 만들었거나 사용자가 지운 회차 — 건드리지 않았다. */
   skipped: number;
 }
@@ -270,10 +267,8 @@ async function createOccurrences(
 /**
  * 미생성 회차를 채운다.
  *
- * **상한은 오늘이 아니라 이번 달 말일이다.** 25일 월급이 22일에도 이번 달 수입에 잡혀야
- * 한 달을 통째로 볼 수 있다. 아직 오지 않은 날짜의 거래를 미리 만들어 두면 대시보드·예산·
- * 정산·엑셀이 모두 같은 데이터를 세므로, 집계 쿼리마다 예정액을 따로 더하다가 화면끼리
- * 숫자가 갈리는 일이 없다. 아직 오지 않은 회차는 날짜로 구분한다.
+ * **상한은 오늘이다.** 아직 오지 않은 날짜의 거래는 만들지 않는다. 25일 월급은 25일에
+ * 앱에 처음 들어올 때 25일 날짜로 생긴다.
  *
  * 별도 스케줄러를 두지 않는다 — Vercel Cron 은 Hobby 에서 하루 한 번이고 로컬 Docker 개발에서는
  * 아예 돌지 않아 테스트 경로가 갈라진다. 대신 앱에 들어올 때 이 함수가 돈다.
@@ -286,7 +281,6 @@ export async function backfillRecurring(
   until: string,
   options: { ruleId?: string } = {},
 ): Promise<BackfillResult> {
-  const today = todayInSeoul();
   const rules = await prisma.recurringRule.findMany({
     where: {
       householdId: ctx.householdId,
@@ -296,7 +290,7 @@ export async function backfillRecurring(
     select: { ...RULE_SELECT, lastGeneratedOn: true },
   });
 
-  const result: BackfillResult = { created: 0, upcoming: 0, skipped: 0 };
+  const result: BackfillResult = { created: 0, skipped: 0 };
 
   for (const rule of rules) {
     const from = rule.lastGeneratedOn
@@ -309,10 +303,7 @@ export async function backfillRecurring(
 
     try {
       const created = await createOccurrences(ctx, rule, dates);
-      for (const date of created) {
-        if (date > today) result.upcoming += 1;
-        else result.created += 1;
-      }
+      result.created += created.length;
       result.skipped += dates.length - created.length;
     } catch (error) {
       // 한 규칙이 실패해도 나머지 규칙은 계속 만든다. lastGeneratedOn 이 그대로라 다음 진입에서 다시 시도된다.
@@ -327,12 +318,12 @@ export async function backfillRecurring(
  * 규칙 하나의 지난 회차를 **지금 바로** 채운다.
  *
  * 규칙을 등록·수정·재개한 직후에 부른다. `ensureAutoEntriesUpToDate` 의 스로틀은 가구 단위
- * 하루 한 번이라, 오늘 이미 돌았다면 오늘 만든 규칙을 그대로 건너뛴다. 그러면 이번 달에
- * 이미 지나간 결제일이 거래로 들어오지 않아 대시보드 합계에서 빠진다.
+ * 하루 한 번이라, 오늘 이미 돌았다면 오늘 만든 규칙을 그대로 건너뛴다. 그러면 이미 지나간
+ * 결제일이 거래로 들어오지 않아 대시보드 합계에서 빠진다.
  *
  * 스로틀 값(`lastRecurringRunOn`)은 건드리지 않는다. 이 호출은 가구 전체 스캔이 아니라
  * 규칙 한 건만 보므로, 그 값을 갱신하면 아직 안 본 다른 규칙들이 하루 동안 막힌다.
  */
 export async function backfillRecurringRule(ctx: { householdId: string; userId: string }, ruleId: string) {
-  return backfillRecurring(ctx, autoEntryUntil(await getStartDay(ctx.householdId)), { ruleId });
+  return backfillRecurring(ctx, todayInSeoul(), { ruleId });
 }

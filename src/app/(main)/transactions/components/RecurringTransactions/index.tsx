@@ -61,7 +61,7 @@ export default function RecurringTransactions({ yearMonth, onMonthChange }: Recu
         tone="feature"
         title="반복 거래 합계"
         icon="🧮"
-        description="반복 거래가 이 기간에 자동으로 적은 돈이에요. 옮긴 돈과 예정된 건도 함께 세요"
+        description="반복 거래가 이 기간에 자동으로 적은 돈이에요. 옮긴 돈도 함께 세요"
       >
         <MonthNavigator
           label={period.labelOf(yearMonth)}

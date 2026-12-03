@@ -47,12 +47,12 @@ export default function RecurringBoard() {
   const toggle = useMutation({
     mutationFn: ({ id, isActive }: { id: string; isActive: boolean }) => setRecurringRuleActive(id, isActive),
     onSuccess: ({ backfill }, variables) => {
-      const filled = backfill ? backfill.created + backfill.upcoming : 0;
+      const filled = backfill?.created ?? 0;
       toast.success(
         variables.isActive
           ? filled === 0
             ? '다시 시작했어요.'
-            : `다시 시작했어요. 이번 달 거래 ${filled}건을 넣어 뒀어요.`
+            : `다시 시작했어요. 오늘까지의 거래 ${filled}건을 넣어 뒀어요.`
           : '멈췄어요. 언제든 다시 켤 수 있어요.',
       );
       refresh();
@@ -76,13 +76,11 @@ export default function RecurringBoard() {
 
   const run = useMutation({
     mutationFn: runRecurring,
-    onSuccess: ({ created, upcoming, skipped }) => {
-      const filled = created + upcoming;
-      const notes = [upcoming > 0 ? `다가올 ${upcoming}건 포함` : ''].filter(Boolean);
+    onSuccess: ({ created, skipped }) => {
       toast.success(
-        filled === 0
+        created === 0
           ? '새로 만들 거래가 없어요.'
-          : `이번 달 거래 ${filled}건을 넣어 뒀어요.${notes.length > 0 ? ` (${notes.join(', ')})` : ''}${skipped > 0 ? ` 이미 처리한 ${skipped}건은 건너뛰었어요.` : ''}`,
+          : `오늘까지의 거래 ${created}건을 넣어 뒀어요.${skipped > 0 ? ` 이미 처리한 ${skipped}건은 건너뛰었어요.` : ''}`,
       );
       refresh();
     },

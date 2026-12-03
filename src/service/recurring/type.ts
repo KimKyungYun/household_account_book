@@ -26,10 +26,8 @@ export interface RecurringRuleDto {
 
 /** 규칙을 저장한 직후 서버가 채운 지난 회차 결과. */
 export interface BackfillResult {
-  /** 날짜가 지났고 금액이 고정돼 확정으로 넣은 건수. */
+  /** 날짜가 돼 거래로 넣은 건수. */
   created: number;
-  /** 아직 날짜가 오지 않아 예정으로 넣은 이번 달 건수. */
-  upcoming: number;
   /** 이미 처리한(만들었거나 사용자가 지운) 회차라 건너뛴 건수. */
   skipped: number;
 }
