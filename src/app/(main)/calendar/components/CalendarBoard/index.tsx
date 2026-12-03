@@ -49,7 +49,7 @@ export default function CalendarBoard() {
     enabled: period.isReady,
   });
 
-  // 앞뒤 기간 달력을 미리 받아 둔다. '지난 달'·'다음 달'을 누르는 순간 바로 그려진다.
+  // 앞뒤 기간 달력을 미리 받아 둔다. '이전 기간'·'다음 기간'을 누르는 순간 바로 그려진다.
   useEffect(() => {
     if (!period.isReady) return;
     for (const month of [shiftYearMonth(yearMonth, -1), shiftYearMonth(yearMonth, 1)]) {
@@ -110,7 +110,7 @@ export default function CalendarBoard() {
                 size={16}
               />}
             >
-              지난 달
+              이전 기간
             </Button>
             <Button
               size="sm"
@@ -121,7 +121,7 @@ export default function CalendarBoard() {
                 size={16}
               />}
             >
-              다음 달
+              다음 기간
             </Button>
           </div>
         }

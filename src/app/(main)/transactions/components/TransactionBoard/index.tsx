@@ -140,7 +140,7 @@ export default function TransactionBoard({ yearMonth, onMonthChange }: Transacti
     placeholderData: keepPreviousData,
   });
 
-  // 앞뒤 달과 다음 페이지를 미리 받아 둔다. 누르는 순간 바로 그려진다.
+  // 앞뒤 기간과 다음 페이지를 미리 받아 둔다. 누르는 순간 바로 그려진다.
   const paramsKey = JSON.stringify(params);
   const pageCount = data?.page.pageCount ?? 1;
   useEffect(() => {

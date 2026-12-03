@@ -71,7 +71,7 @@ export default function ClosingBoard() {
                 size={16}
               />}
             >
-              지난 달
+              이전 기간
             </Button>
             <Button
               size="sm"
@@ -83,7 +83,7 @@ export default function ClosingBoard() {
                 size={16}
               />}
             >
-              다음 달
+              다음 기간
             </Button>
           </div>
         }

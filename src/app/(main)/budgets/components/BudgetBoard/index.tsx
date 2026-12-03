@@ -110,7 +110,7 @@ export default function BudgetBoard() {
                 size={16}
               />}
             >
-              지난 달
+              이전 기간
             </Button>
             <span className={styles.budgetboard__monthlabel}>{period.labelOf(yearMonth)}</span>
             <Button
@@ -122,7 +122,7 @@ export default function BudgetBoard() {
                 size={16}
               />}
             >
-              다음 달
+              다음 기간
             </Button>
           </div>
 
@@ -134,7 +134,7 @@ export default function BudgetBoard() {
               onClick={() => copy.mutate()}
               title="지난 기간 금액을 이 기간으로 그대로 가져와요"
             >
-              지난 달과 똑같이
+              지난 기간과 똑같이
             </Button>
             <Button
               size="sm"
